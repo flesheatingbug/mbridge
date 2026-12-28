@@ -34,7 +34,28 @@
     return site;
   };
 
+  // LiterallyGoogle and similar themes draw the address as one link per part.
+  const relabelParts = (row, host, path) => {
+    const cite = row.querySelector(".result-cite");
+    const parts = [...(cite?.children ?? [])];
+    if (parts.length < 2 || !/^(https?:\/\/)?www\.google\.com$/i.test(parts[0].textContent.trim())) return;
+    if (parts[1].textContent.trim() !== "goto") return;
+    const [first, last] = parts;
+    const secure = first.textContent.trim().startsWith("https");
+    first.textContent = `${secure ? "https://" : ""}${host}`;
+    if (first.href) first.href = `https://${host}/`;
+    // Only the result's own link is known, so every later part opens the result.
+    const folders = path.split("›").map((part) => part.trim()).filter(Boolean).map((part) => {
+      const crumb = last.cloneNode(false);
+      crumb.textContent = part;
+      return crumb;
+    });
+    cite.replaceChildren(first, ...folders);
+    cite.style.maxWidth = ""; // the theme had measured the old address
+  };
+
   const relabel = (row, { host, path }) => {
+    relabelParts(row, host, path);
     for (const node of textNodes(row)) {
       if (node.parentElement.closest(".result-title, .result-snippet, .result-actions, .result-engines")) continue;
       const text = node.data.trim();
