@@ -33,7 +33,8 @@ const browser = await Browser.launch({
     process.exit(1); // Docker starts everything again
   },
 });
-const sites = new Sites(browser, HOSTS);
+// example.com is what degoog's "test transport" button loads, so it always works.
+const sites = new Sites(browser, [...HOSTS, "example.com"]);
 const viewer = new Viewer(WIDTH, HEIGHT);
 
 const digest = (text) => createHash("sha256").update(text).digest();
