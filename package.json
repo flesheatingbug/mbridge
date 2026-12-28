@@ -3,13 +3,25 @@
   "description": "A self-hosted browser that loads search pages for degoog.",
   "author": "flesheatingbug",
   "type": "module",
-  "scripts": { "start": "node server/index.js" },
+  "scripts": {
+    "start": "node server/index.js"
+  },
   "transports": [
     {
       "path": "transports/mbridge",
       "name": "mbridge",
       "description": "Loads search pages in your own mbridge container, a real browser that keeps its cookies to itself.",
       "version": "0.1.0",
+      "minDegoogVersion": "1.3.0"
+    }
+  ],
+  "engines": [
+    {
+      "path": "engines/google-direct",
+      "name": "Google (mbridge)",
+      "description": "Google web and video search through mbridge. Fast, because result links are only opened when you click them.",
+      "version": "0.1.0",
+      "type": "web,videos",
       "minDegoogVersion": "1.3.0"
     }
   ]

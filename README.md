@@ -19,7 +19,13 @@ It expects a Docker network called `myown`. Change the name at the bottom of the
 1. In degoog's Store, add `https://github.com/flesheatingbug/mbridge` and install **mbridge**.
 2. Go to Settings > Transports > mbridge > Configure. Enter `http://mbridge:4488` and the password.
    If degoog isn't on the same Docker network, use `http://<server address>:4488`.
-3. Go to Settings > Engines > Google > Configure > Advanced and choose **mbridge** as the outgoing HTTP client.
+3. In the Store, install the **Google (mbridge)** engine and turn it on. Turn off degoog's own Google and Google Videos.
+4. For images, use degoog's own Google Images. In its settings choose **HTML results**, and choose **mbridge** as the
+   outgoing HTTP client under Advanced.
+
+Google hides result links behind `google.com/goto` and makes anyone who opens many at once wait. **Google (mbridge)**
+leaves them alone until you click one, so results come back as fast as the page loads. In return, those results can't be
+merged with the same page from other engines, and Google sees which result you click.
 
 ## Updates
 
