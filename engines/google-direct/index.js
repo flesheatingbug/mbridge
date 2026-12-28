@@ -64,6 +64,20 @@ const targetOf = (href) => {
   return "";
 };
 
+// Google shows some sites by name with a follower count, not an address.
+const NAMED = {
+  Instagram: "www.instagram.com", Facebook: "www.facebook.com", TikTok: "www.tiktok.com", YouTube: "www.youtube.com",
+  X: "x.com", Reddit: "www.reddit.com", LinkedIn: "www.linkedin.com", Pinterest: "www.pinterest.com", Threads: "www.threads.com",
+};
+const siteOf = ($, link, block) => {
+  const cites = link.add(block).find("cite").toArray().map((el) => $(el).text().replace(/^https?:\/\//, "").trim());
+  const address = cites.find((text) => /^([a-z0-9-]+\.)+[a-z][a-z0-9-]+(\s*›|\/|$)/i.test(text));
+  if (address) return address.replace(/\s*›\s*/g, " › ").slice(0, MAX_CITE);
+  const spans = link.find("span, div").toArray().map((el) => $(el).text().trim());
+  const name = Object.keys(NAMED).find((n) => spans.some((text) => text === n || text.startsWith(`${n} ·`)));
+  return name ? NAMED[name] : "";
+};
+
 const parseLinks = ($, source) => {
   const results = new Map();
   $("a:has(h3)").each((_, el) => {
@@ -74,9 +88,7 @@ const parseLinks = ($, source) => {
     const block = link.closest("[data-hveid]");
     const text = (block.find("[data-sncf]").first().text() || block.find(".VwiC3b").first().text()).trim();
     // The link says google.com, so show which site it really is.
-    const site = url.startsWith(`${ORIGIN}/goto`)
-      ? link.add(block).find("cite").first().text().replace(/^https?:\/\//, "").trim().slice(0, MAX_CITE)
-      : "";
+    const site = url.startsWith(`${ORIGIN}/goto`) ? siteOf($, link, block) : "";
     results.set(url, { title, url, snippet: [site, text].filter(Boolean).join(" — "), source });
   });
   return [...results.values()];
@@ -87,10 +99,13 @@ const unescapeJs = (text) =>
 
 const parseImages = ($, html, source) => {
   // The page's scripts list every image as "id",["thumbnail",h,w],["full size",h,w].
+  // Google sometimes hides the full-size address, so the thumbnail has to do then.
   const files = new Map();
-  const entry = /"([\w-]+)",\["(https?:[^"]+)",\d+,\d+\],\["(https?:[^"]+)",\d+,\d+\]/g;
-  for (const [, id, thumbnail, imageUrl] of html.matchAll(entry)) {
-    files.set(id, { thumbnail: unescapeJs(thumbnail), imageUrl: unescapeJs(imageUrl) });
+  const entry = /"([\w-]+)",\["(https?:[^"]+)",\d+,\d+\](?:,\["([^"]+)",\d+,\d+\])?/g;
+  for (const [, id, thumb, full] of html.matchAll(entry)) {
+    const thumbnail = unescapeJs(thumb);
+    const imageUrl = full?.startsWith("http") ? unescapeJs(full) : thumbnail;
+    if (!files.has(id) || imageUrl !== thumbnail) files.set(id, { thumbnail, imageUrl });
   }
   const results = [];
   $("[data-lpage][data-docid]").each((_, el) => {
@@ -114,7 +129,7 @@ const explain = ($, html, throughMbridge) => {
   if ($("#captcha-form").length) return ["captcha", "Google wants a CAPTCHA solved. Open mbridge's web page to do it"];
   if (html.includes("/httpservice/retry/enablejs")) return ["interstitial", "Google sent its JavaScript check page. Try again in a minute"];
   if ($("title").first().text() === "Google" && /var eid ?=/.test(html)) return ["captcha", "Google sent its waiting page. Try again in a minute"];
-  const seen = `${$("h3").length} headings, ${$('a[href^="/goto?"]').length} hidden links, ${$("[data-lpage]").length} image tiles`;
+  const seen = `${$("h3").length} headings, ${$('a[href^="/goto?"]').length} hidden links, ${$("[data-lpage]").length} image tiles, ${$("[data-docid]").length} image ids, ${html.split("encrypted-tbn").length - 1} thumbnails`;
   return ["parse_error", `no results found in Google's page (${size}, ${seen}). Use Save page on mbridge's web page to keep a copy`];
 };
 

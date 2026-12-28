@@ -2,6 +2,7 @@
 const POLL_MS = 100;
 const PAGE_GAP_MS = 1_200; // minimum pause between two pages on the same site
 const NO_MATCH_GRACE_MS = 4_000;
+const PARSE_GRACE_MS = 3_000; // once results show, how long to let the rest of the page arrive
 const HOP_TIMEOUT_MS = 6_000;
 const MAX_BODY = 8 * 1024 * 1024;
 
@@ -124,6 +125,7 @@ export class Sites {
     if (!loaderId) throw new Error(`${site.name} didn't open the page`);
 
     let completeSince = 0;
+    let hitSince = 0;
     try {
       while (Date.now() < deadline) {
         if (signal.aborted) throw new Error("cancelled");
@@ -134,7 +136,9 @@ export class Sites {
           if (now.ready === "complete") completeSince ||= Date.now();
           else completeSince = 0;
           const settled = completeSince && Date.now() - completeSince >= (selector ? NO_MATCH_GRACE_MS : 0);
-          if (now.hit || settled) {
+          if (now.hit) hitSince ||= Date.now();
+          const whole = now.hit && (now.ready !== "loading" || Date.now() - hitSince >= PARSE_GRACE_MS);
+          if (whole || settled) {
             const page = await tab.run(grab);
             if (!this.#hosts.has(new URL(page.url).hostname)) throw new Error(`${site.name} sent the page to another site`);
             if (page.body.length > MAX_BODY) throw new Error("the page was too big");
