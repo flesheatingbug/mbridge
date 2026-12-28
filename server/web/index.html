@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>mbridge</title>
+<link rel="icon" href="/icon.png">
+<style>
+  :root { color-scheme: light dark; --line: light-dark(#d5d8e0, #3a3f4b); --card: light-dark(#fff, #1d2129); --accent: light-dark(#3949ab, #8c9eff); }
+  * { box-sizing: border-box; }
+  body { font: 16px/1.45 system-ui, sans-serif; margin: 0 auto; max-width: 1100px; padding: 16px; background: light-dark(#f3f4f8, #14171d); }
+  h1 { font-size: 20px; margin: 0; }
+  h2 { font-size: 16px; margin: 0 0 8px; }
+  header { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px; margin-bottom: 14px; }
+  input { font: inherit; padding: 9px; border: 1px solid var(--line); border-radius: 7px; min-width: 0; flex: 1; background: transparent; color: inherit; }
+  button { font: inherit; padding: 9px 14px; border: 1px solid var(--line); border-radius: 7px; background: transparent; color: inherit; cursor: pointer; }
+  button.main { background: #3949ab; border-color: #3949ab; color: #fff; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .problem { color: light-dark(#b71c1c, #ff9e9e); }
+  .muted { color: light-dark(#5b6170, #a2a9b8); }
+  #sites .row { padding: 8px 0; justify-content: space-between; }
+  #screen { width: 100%; display: block; border: 1px solid var(--line); border-radius: 7px; touch-action: none; margin: 10px 0; }
+</style>
+<header><img src="/icon.png" width="32" height="32" alt=""><h1>mbridge</h1></header>
+<section>
+  <h2>Sites</h2>
+  <div id="sites" aria-live="polite"></div>
+</section>
+<section id="viewer" hidden>
+  <div class="row"><h2 id="title"></h2><button id="reload">Reload</button><button id="close">Close view</button></div>
+  <canvas id="screen" tabindex="0" aria-label="Live view of the page"></canvas>
+  <form id="typing" class="row">
+    <input id="text" aria-label="Text to type into the page" placeholder="Click a box above, then type here" autocomplete="off">
+    <button>Type</button>
+    <button type="button" data-key="Enter">Enter</button>
+    <button type="button" data-key="Backspace">Delete</button>
+  </form>
+</section>
+<section>
+  <h2>Test a page</h2>
+  <form id="test" class="row">
+    <input id="url" type="url" required aria-label="Address to test" value="https://www.google.com/search?q=test">
+    <button class="main">Load</button>
+  </form>
+  <p id="result" class="muted" role="status"></p>
+</section>
+<script src="/app.js"></script>
+</html>

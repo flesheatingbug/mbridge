@@ -1,0 +1,17 @@
+{
+  "name": "mbridge",
+  "description": "A self-hosted browser that loads search pages for degoog.",
+  "author": "flesheatingbug",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": { "start": "node server/index.js" },
+  "transports": [
+    {
+      "path": "transports/mbridge",
+      "name": "mbridge",
+      "description": "Loads search pages in your own mbridge container, a real browser that keeps its cookies to itself.",
+      "version": "0.1.0",
+      "minDegoogVersion": "1.3.0"
+    }
+  ]
+}

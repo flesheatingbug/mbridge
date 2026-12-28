@@ -1,0 +1,21 @@
+services:
+  mbridge:
+    image: ghcr.io/flesheatingbug/mbridge:latest
+    container_name: mbridge
+    environment:
+      - PUID=${PUID:-1000}
+      - PGID=${PGID:-100}
+      - TZ=${TZ:-Europe/Dublin}
+      - MBRIDGE_PASSWORD=${MBRIDGE_PASSWORD:?set MBRIDGE_PASSWORD}
+    volumes:
+      - ${APPDATA:?set APPDATA}/mbridge:/config
+    ports:
+      - "4488:4488"
+    shm_size: 1gb
+    restart: unless-stopped
+    networks:
+      - myown
+
+networks:
+  myown:
+    external: true
