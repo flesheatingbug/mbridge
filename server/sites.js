@@ -57,6 +57,11 @@ export class Sites {
     return this.#sites.get(name);
   }
 
+  // The last page loaded, kept in memory only, for the Save page button.
+  saved(name) {
+    return this.#sites.get(name)?.saved ?? "";
+  }
+
   tab(name) {
     return this.#sites.get(name)?.tab ?? null;
   }
@@ -133,6 +138,7 @@ export class Sites {
             const page = await tab.run(grab);
             if (!this.#hosts.has(new URL(page.url).hostname)) throw new Error(`${site.name} sent the page to another site`);
             if (page.body.length > MAX_BODY) throw new Error("the page was too big");
+            site.saved = page.body;
             return { status: site.status, ...page };
           }
         }

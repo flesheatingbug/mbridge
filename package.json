@@ -11,7 +11,7 @@
       "path": "transports/mbridge",
       "name": "mbridge",
       "description": "Loads search pages in your own mbridge container, a real browser that keeps its cookies to itself.",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "minDegoogVersion": "1.3.0"
     }
   ],
@@ -19,9 +19,9 @@
     {
       "path": "engines/google-direct",
       "name": "Google (mbridge)",
-      "description": "Google web and video search through mbridge. Fast, because result links are only opened when you click them.",
-      "version": "0.1.0",
-      "type": "web,videos",
+      "description": "Google web, video and image search through mbridge. Fast, because result links are only opened when you click them.",
+      "version": "0.2.0",
+      "type": "web,videos,images",
       "minDegoogVersion": "1.3.0"
     }
   ]

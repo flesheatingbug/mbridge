@@ -106,6 +106,17 @@ const handle = async (req, res) => {
   }
   if (route === "GET /api/status") return send(res, 200, { sites: await sites.list(), hosts: HOSTS });
 
+  const saved = /^\/api\/saved\/([\w.-]+)$/.exec(pathname);
+  if (saved && req.method === "GET") {
+    const html = sites.saved(saved[1]);
+    if (!html) return send(res, 404, { error: "no page from that site yet" });
+    return send(res, 200, html, {
+      "content-type": "application/octet-stream", // a download, never shown as a page here
+      "content-disposition": `attachment; filename="${saved[1]}.html"`,
+      "x-content-type-options": "nosniff",
+    });
+  }
+
   const view = /^\/api\/view\/([\w.-]+)$/.exec(pathname);
   if (view) {
     const tab = sites.tab(view[1]);

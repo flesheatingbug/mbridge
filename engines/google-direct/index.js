@@ -1,15 +1,20 @@
-// Google web and video search for mbridge.
+// Google web, video and image search for mbridge.
 // Google hides each result behind a google.com/goto link and makes anyone who opens many at
 // once wait. So this engine never opens them: it hands over the link, and Google sends you
 // on when you click a result.
 import * as cheerio from "cheerio";
 
-export const type = ["web", "videos"];
+export const type = ["web", "videos", "images"];
 export const description =
-  "Google web and video search through mbridge. Fast, because result links are only opened when you click them.";
+  "Google web, video and image search through mbridge. Fast, because result links are only opened when you click them.";
 
 const ORIGIN = "https://www.google.com";
-const READY = "a h3, #botstuff, #captcha-form";
+const READY = {
+  web: "#search h3, #rso h3",
+  videos: "a h3, #botstuff, #captcha-form",
+  images: "[data-lpage][data-docid], #botstuff, #captcha-form",
+};
+const PER_PAGE = { web: 10, videos: 10, images: 20 };
 const AGES = { hour: "h", day: "d", week: "w", month: "m", year: "y" };
 const MAX_CITE = 80;
 
@@ -22,11 +27,15 @@ const customRange = ({ dateFrom, dateTo } = {}) => {
   return parts.length ? ["cdr:1", ...parts].join(",") : "";
 };
 
-const searchUrl = (query, page, timeFilter, safeSearch, context) => {
-  const params = new URLSearchParams({ q: query, hl: context?.lang || "en" });
-  if (context?.searchType === "videos") params.set("tbm", "vid");
-  else params.set("udm", "14"); // plain web results, no AI answers
-  if (page > 1) params.set("start", String((page - 1) * 10));
+const searchUrl = (query, page, timeFilter, safeSearch, context, kind) => {
+  const lang = context?.lang || "en";
+  const params = new URLSearchParams({
+    q: query, hl: lang, lr: `lang_${lang}`, ie: "utf8", oe: "utf8", start: String((page - 1) * PER_PAGE[kind]),
+  });
+  if (kind === "images") params.set("tbm", "isch");
+  else params.set("filter", "0");
+  if (kind === "videos") params.set("tbm", "vid");
+  if (kind === "web") params.set("udm", "14"); // plain web results, no AI answers
   const tbs = timeFilter === "custom" ? customRange(context) : AGES[timeFilter] ? `qdr:${AGES[timeFilter]}` : "";
   if (tbs) params.set("tbs", tbs);
   if (safeSearch) params.set("safe", "active");
@@ -55,8 +64,7 @@ const targetOf = (href) => {
   return "";
 };
 
-const parse = (html, source) => {
-  const $ = cheerio.load(html);
+const parseLinks = ($, source) => {
   const results = new Map();
   $("a:has(h3)").each((_, el) => {
     const link = $(el);
@@ -72,6 +80,42 @@ const parse = (html, source) => {
     results.set(url, { title, url, snippet: [site, text].filter(Boolean).join(" — "), source });
   });
   return [...results.values()];
+};
+
+const unescapeJs = (text) =>
+  text.replace(/\\u([0-9a-f]{4})|\\x([0-9a-f]{2})/gi, (_, u, x) => String.fromCharCode(parseInt(u ?? x, 16))).replace(/\\\//g, "/");
+
+const parseImages = ($, html, source) => {
+  // The page's scripts list every image as "id",["thumbnail",h,w],["full size",h,w].
+  const files = new Map();
+  const entry = /"([\w-]+)",\["(https?:[^"]+)",\d+,\d+\],\["(https?:[^"]+)",\d+,\d+\]/g;
+  for (const [, id, thumbnail, imageUrl] of html.matchAll(entry)) {
+    files.set(id, { thumbnail: unescapeJs(thumbnail), imageUrl: unescapeJs(imageUrl) });
+  }
+  const results = [];
+  $("[data-lpage][data-docid]").each((_, el) => {
+    const tile = $(el);
+    const url = targetOf(tile.attr("data-lpage"));
+    const image = tile.find("img[alt]").first();
+    const title = image.attr("alt")?.trim() || tile.find("h3").first().text().trim();
+    const shown = [image.attr("src"), image.attr("data-src")].find((src) => /^https?:/.test(src ?? ""));
+    const file = files.get(tile.attr("data-docid")) ?? (shown && { thumbnail: shown, imageUrl: shown });
+    if (url && title && file) results.push({ title, url, snippet: "", source, ...file });
+  });
+  return results;
+};
+
+// Says why a page had no results, instead of showing an empty list.
+const explain = ($, html, throughMbridge) => {
+  const size = `${Math.round(html.length / 1024)} KB`;
+  if (!throughMbridge) {
+    return ["interstitial", "this page didn't come through mbridge. Update the mbridge transport, and choose mbridge as this engine's outgoing HTTP client"];
+  }
+  if ($("#captcha-form").length) return ["captcha", "Google wants a CAPTCHA solved. Open mbridge's web page to do it"];
+  if (html.includes("/httpservice/retry/enablejs")) return ["interstitial", "Google sent its JavaScript check page. Try again in a minute"];
+  if ($("title").first().text() === "Google" && /var eid ?=/.test(html)) return ["captcha", "Google sent its waiting page. Try again in a minute"];
+  const seen = `${$("h3").length} headings, ${$('a[href^="/goto?"]').length} hidden links, ${$("[data-lpage]").length} image tiles`;
+  return ["parse_error", `no results found in Google's page (${size}, ${seen}). Use Save page on mbridge's web page to keep a copy`];
 };
 
 export default class GoogleDirect {
@@ -96,11 +140,18 @@ export default class GoogleDirect {
   }
 
   async executeSearch(query, page = 1, timeFilter, context) {
-    const response = await (context?.fetch ?? fetch)(searchUrl(query, page, timeFilter, this.safeSearch, context), {
+    const kind = READY[context?.searchType] ? context.searchType : "web";
+    const response = await (context?.fetch ?? fetch)(searchUrl(query, page, timeFilter, this.safeSearch, context, kind), {
       headers: { Accept: "text/html" },
-      match: { domMatch: READY, failUrlMatch: "/sorry/" },
+      match: { domMatch: READY[kind], failUrlMatch: "/sorry/" },
     });
     context?.sentinel?.(response, this.name);
-    return parse(await response.text(), this.name);
+    const html = await response.text();
+    const $ = cheerio.load(html);
+    const results = kind === "images" ? parseImages($, html, this.name) : parseLinks($, this.name);
+    // Google fills #topstuff with its own "did not match any documents" note.
+    if (results.length || page > 1 || $("#topstuff").text().trim()) return results;
+    const [status, message] = explain($, html, response.headers.has("x-mbridge"));
+    throw context?.engineError?.(status, message, { engine: this.name }) ?? new Error(message);
   }
 }

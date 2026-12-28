@@ -77,7 +77,7 @@ export default class MBridgeTransport {
     }
 
     const status = reply.status >= 200 && reply.status <= 599 ? reply.status : 200;
-    const headers = { "content-type": reply.type || "text/html; charset=utf-8" };
+    const headers = { "content-type": reply.type || "text/html; charset=utf-8", "x-mbridge": "1" };
     if (REDIRECTS.has(status) && reply.location) headers.location = reply.location;
     const res = new Response(NO_BODY.has(status) ? null : (reply.body ?? ""), { status, headers });
     Object.defineProperty(res, "url", { value: reply.url || url });

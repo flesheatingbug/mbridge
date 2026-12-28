@@ -35,7 +35,13 @@ if ($("login")) {
       button.textContent = problem ? "Fix it" : "View";
       if (problem) button.className = "main";
       button.onclick = () => watch(name);
-      row.append(text, button);
+      const save = document.createElement("a");
+      save.href = `/api/saved/${name}`;
+      save.textContent = "Save page";
+      const actions = document.createElement("span");
+      actions.className = "row";
+      actions.append(save, button);
+      row.append(text, actions);
       return row;
     }));
   };

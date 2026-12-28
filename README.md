@@ -19,9 +19,8 @@ It expects a Docker network called `myown`. Change the name at the bottom of the
 1. In degoog's Store, add `https://github.com/flesheatingbug/mbridge` and install **mbridge**.
 2. Go to Settings > Transports > mbridge > Configure. Enter `http://mbridge:4488` and the password.
    If degoog isn't on the same Docker network, use `http://<server address>:4488`.
-3. In the Store, install the **Google (mbridge)** engine and turn it on. Turn off degoog's own Google and Google Videos.
-4. For images, use degoog's own Google Images. In its settings choose **HTML results**, and choose **mbridge** as the
-   outgoing HTTP client under Advanced.
+3. In the Store, install the **Google (mbridge)** engine and turn it on. It covers web, videos and images, so turn off
+   degoog's own Google engines.
 
 Google hides result links behind `google.com/goto` and makes anyone who opens many at once wait. **Google (mbridge)**
 leaves them alone until you click one, so results come back as fast as the page loads. In return, those results can't be
@@ -36,6 +35,11 @@ so Chromium gets its security fixes. The transport updates from degoog's Store.
 
 degoog shows "wants a CAPTCHA solved" for that engine. Open `http://<server address>:4488`, press **Fix it**,
 solve it in the live view, and search again. mbridge stops asking that site for pages until you do.
+
+## When there are no results
+
+degoog shows the reason next to the engine's name. If it says no results were found in Google's page, press **Save page**
+on mbridge's web page to download what Google sent. It contains your search and may show your rough location.
 
 ## Settings
 
