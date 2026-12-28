@@ -87,9 +87,21 @@ const handle = async (req, res) => {
     const body = await readJson(req);
     const control = new AbortController();
     res.on("close", () => control.abort());
-    const result = pathname === "/api/page"
-      ? await sites.loadPage({ ...body, timeoutMs: clampTimeout(body.timeoutMs) }, control.signal)
-      : await sites.hop(body);
+    // Timings only: never log addresses, they hold what was searched for.
+    const kind = pathname === "/api/page" ? "page" : "link";
+    const started = Date.now();
+    const note = (text) => console.log(`${kind} ${Date.now() - started}ms ${text}`);
+    let result;
+    try {
+      result = kind === "page"
+        ? await sites.loadPage({ ...body, timeoutMs: clampTimeout(body.timeoutMs) }, control.signal)
+        : await sites.hop(body);
+    } catch (error) {
+      note(`failed: ${error.message}`);
+      throw error;
+    }
+    const outcome = result.location ? "redirect" : `${result.body.length} bytes`;
+    note(`HTTP ${result.status}, ${outcome}${res.destroyed ? " (too late, degoog had given up)" : ""}`);
     return send(res, 200, result);
   }
   if (route === "GET /api/status") return send(res, 200, { sites: await sites.list(), hosts: HOSTS });
@@ -114,8 +126,8 @@ const handle = async (req, res) => {
 
 createServer((req, res) => {
   handle(req, res).catch((error) => {
+    if (!req.url.startsWith("/api/page") && !req.url.startsWith("/api/hop")) console.warn(`${req.method} ${req.url.split("?")[0]}: ${error.message}`);
     if (res.headersSent || res.destroyed) return;
-    if (!(error instanceof NeedsYou)) console.warn(`${req.method} ${req.url.split("?")[0]}: ${error.message}`);
     send(res, 502, { error: error.message, needsYou: error instanceof NeedsYou });
   });
 }).listen(PORT, () => console.log(`mbridge is ready on port ${PORT}`));
