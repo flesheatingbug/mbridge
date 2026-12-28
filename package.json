@@ -3,7 +3,6 @@
   "description": "A self-hosted browser that loads search pages for degoog.",
   "author": "flesheatingbug",
   "type": "module",
-  "engines": { "node": ">=22" },
   "scripts": { "start": "node server/index.js" },
   "transports": [
     {
