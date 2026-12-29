@@ -1,9 +1,57 @@
 // Two helpers for the search page: the real site's name and icon on Google (mbridge) results,
-// and a notice when mbridge needs you, such as for a CAPTCHA. script.js does the page work.
+// and a notice where you can solve a CAPTCHA. script.js does the page work.
+import { randomBytes } from "node:crypto";
+
 const HOST = /^(?=.{4,253}$)([a-z0-9-]+\.)+[a-z][a-z0-9-]+$/;
 const MAX_HOSTS = 30;
 const SHARED = Symbol.for("flesheatingbug.mbridge"); // set by the mbridge transport
+const COOKIE = "mbridge_view";
+const COOKIE_DAYS = 30;
+const WRONG_DELAY_MS = 1000;
+const MAX_WAITING = 5;
+const ticket = randomBytes(32).toString("hex"); // changes when degoog restarts
+let waiting = 0;
+let turn = Promise.resolve();
 let signIcon = () => "";
+
+const error = (status, message) => Response.json({ error: message }, { status });
+const unlocked = (request) => (request.headers.get("cookie") ?? "").split(/;\s*/).includes(`${COOKIE}=${ticket}`);
+const isJson = (request) => /^application\/json/.test(request.headers.get("content-type") ?? "");
+const siteIn = (request) => {
+  const site = new URL(request.url).searchParams.get("site") ?? "";
+  return /^[\w.-]+$/.test(site) ? site : "";
+};
+
+// The page being solved shows the search and the home IP address, so it needs the mbridge password.
+const unlock = async (request) => {
+  if (!isJson(request)) return error(415, "send JSON");
+  const { password } = await request.json().catch(() => ({}));
+  if (waiting >= MAX_WAITING) return error(429, "Too many tries. Wait a moment");
+  // One guess at a time, and a pause after each wrong one.
+  waiting++;
+  const guess = turn.then(async () => {
+    if (globalThis[SHARED]?.passwordOk?.(password)) return true;
+    await new Promise((resolve) => setTimeout(resolve, WRONG_DELAY_MS));
+    return false;
+  });
+  turn = guess.catch(() => {}).finally(() => waiting--);
+  if (!(await guess)) return error(401, "Wrong password");
+  const secure = request.headers.get("x-forwarded-proto") === "https" || request.url.startsWith("https:");
+  const cookie = `${COOKIE}=${ticket}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${COOKIE_DAYS * 86400}${secure ? "; Secure" : ""}`;
+  return Response.json({}, { headers: { "set-cookie": cookie } });
+};
+
+const view = async (request, event) => {
+  if (!unlocked(request)) return error(401, "Enter the mbridge password");
+  const after = new URL(request.url).searchParams.get("after");
+  const answer = await globalThis[SHARED]?.view?.(siteIn(request), { after, event });
+  if (!answer) return error(409, "Nothing to solve");
+  const headers = { "cache-control": "no-store" };
+  for (const name of ["content-type", "x-frame", "x-width", "x-height"]) {
+    if (answer.headers.has(name)) headers[name] = answer.headers.get(name);
+  }
+  return new Response(answer.status === 204 ? null : await answer.arrayBuffer(), { status: answer.status, headers });
+};
 
 export default {
   name: "mbridge search page",
@@ -25,7 +73,21 @@ export const routes = [
   {
     method: "get",
     path: "problems",
-    handler: async () => Response.json((await globalThis[SHARED]?.()) ?? []),
+    handler: async () => {
+      const shared = globalThis[SHARED];
+      const problems = (await shared?.()) ?? [];
+      return Response.json(problems.map((p) => ({ ...p, here: Boolean(shared.view) && p.site !== "mbridge" })));
+    },
+  },
+  { method: "post", path: "unlock", handler: unlock },
+  { method: "get", path: "view", handler: (request) => view(request) },
+  {
+    method: "post",
+    path: "view",
+    handler: async (request) => {
+      const event = isJson(request) ? await request.json().catch(() => null) : null;
+      return event ? view(request, event) : error(415, "send JSON");
+    },
   },
   {
     method: "get",

@@ -118,26 +118,115 @@
   let notice = null;
   let timers = [];
 
-  const show = (problems) => {
-    if (!notice) {
-      notice = document.createElement("div");
-      notice.setAttribute("role", "status");
-      notice.style.cssText =
-        "margin:12px 0;padding:12px 14px;border:1px solid #d99a00;border-radius:10px;background:rgba(217,154,0,.16);color:inherit;display:grid;gap:10px;justify-items:start;font-size:16px;line-height:1.4";
+  const BUTTON = "padding:9px 18px;border:0;border-radius:8px;background:#d99a00;color:#1b1400;font:inherit;font-weight:600;text-decoration:none;cursor:pointer";
+  const make = (tag, css = "", props = {}) => {
+    const el = Object.assign(document.createElement(tag), props);
+    el.style.cssText = css;
+    return el;
+  };
+  const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const post = (path, body) =>
+    fetch(`${api}/${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+
+  const askPassword = (box, then) => {
+    const form = make("form", "display:flex;flex-wrap:wrap;gap:8px;width:100%");
+    const input = make("input", "flex:1;min-width:160px;padding:9px;border:1px solid #d99a00;border-radius:8px;background:transparent;color:inherit;font:inherit", {
+      type: "password", required: true, placeholder: "mbridge password", autocomplete: "current-password",
+    });
+    input.setAttribute("aria-label", "mbridge password");
+    const message = make("div", "width:100%");
+    message.setAttribute("role", "alert");
+    form.append(input, make("button", BUTTON, { textContent: "Continue" }), message);
+    form.onsubmit = async (event) => {
+      event.preventDefault();
+      message.textContent = "";
+      const answer = await post("unlock", { password: input.value }).catch(() => null);
+      if (answer?.ok) then();
+      else message.textContent = (await answer?.json().catch(() => null))?.error ?? "Couldn't reach degoog";
+    };
+    box.replaceChildren(form);
+    input.focus();
+  };
+
+  // Shows the waiting page at full size. Drag to move around it, tap to press.
+  const solveHere = async (site, box) => {
+    const query = `view?site=${encodeURIComponent(site)}`;
+    const frame = make("div", "width:100%;height:min(620px,70vh);overflow:auto;border-radius:8px;background:#fff;overscroll-behavior:contain");
+    const canvas = make("canvas", "display:block;max-width:none;cursor:pointer", { tabIndex: 0 });
+    canvas.setAttribute("aria-label", `Live view of ${site}`);
+    const typing = make("form", "display:flex;gap:8px;width:100%");
+    const text = make("input", "flex:1;min-width:0;padding:9px;border:1px solid #d99a00;border-radius:8px;background:transparent;color:inherit;font:inherit", {
+      placeholder: "If it asks for text, tap its box, then type here", autocomplete: "off",
+    });
+    text.setAttribute("aria-label", "Text to type into the page");
+    typing.append(text, make("button", BUTTON, { textContent: "Type" }));
+    frame.append(canvas);
+
+    let sending = Promise.resolve(); // in order, so a release never overtakes its press
+    const input = (event) => { sending = sending.then(() => post(query, event)).catch(() => {}); };
+    canvas.onclick = (event) => {
+      const area = canvas.getBoundingClientRect();
+      const at = { x: Math.round(event.clientX - area.left), y: Math.round(event.clientY - area.top) };
+      input({ kind: "mouse", type: "mouseMoved", ...at });
+      input({ kind: "mouse", type: "mousePressed", ...at });
+      input({ kind: "mouse", type: "mouseReleased", ...at });
+    };
+    typing.onsubmit = (event) => {
+      event.preventDefault();
+      input({ kind: "text", text: text.value });
+      text.value = "";
+    };
+
+    let after = 0;
+    let shown = false;
+    while (box.isConnected) {
+      const answer = await fetch(`${api}/${query}&after=${after}`, { cache: "no-store" }).catch(() => null);
+      if (answer?.status === 401) return askPassword(box, () => solveHere(site, box));
+      if (answer?.status === 409) return check(); // solved
+      if (answer?.status !== 200) {
+        await pause(answer?.status === 204 ? 0 : 1000);
+        continue;
+      }
+      after = Number(answer.headers.get("x-frame"));
+      const image = await createImageBitmap(await answer.blob());
+      canvas.width = image.width;
+      canvas.height = image.height;
+      canvas.style.width = `${answer.headers.get("x-width")}px`;
+      canvas.style.height = `${answer.headers.get("x-height")}px`;
+      canvas.getContext("2d").drawImage(image, 0, 0);
+      if (!shown) box.replaceChildren(frame, typing);
+      shown = true;
     }
+  };
+
+  let drawn = "";
+  const show = (problems) => {
+    const key = JSON.stringify(problems);
+    if (notice?.isConnected && key === drawn) return; // leave a page that's being solved alone
+    drawn = key;
+    notice ??= make(
+      "div",
+      "margin:12px 0;padding:12px 14px;border:1px solid #d99a00;border-radius:10px;background:rgba(217,154,0,.16);color:inherit;display:grid;grid-template-columns:minmax(0,1fr);gap:10px;font-size:16px;line-height:1.4",
+    );
     notice.replaceChildren(
-      ...problems.flatMap(({ site, problem, link }) => {
-        const text = document.createElement("div");
-        const solvable = site !== "mbridge";
-        text.textContent = `${site} ${problem}.${solvable && !link ? " Open mbridge's web page to do it." : ""}`;
-        if (!link) return [text];
-        const button = document.createElement("a");
-        button.href = link;
-        button.target = "_blank";
-        button.rel = "noopener";
-        button.textContent = "Open it";
-        button.style.cssText = "padding:9px 18px;border-radius:8px;background:#d99a00;color:#1b1400;font-weight:600;text-decoration:none";
-        return [text, button];
+      ...problems.map(({ site, problem, link, here }) => {
+        const part = make("div", "display:grid;grid-template-columns:minmax(0,1fr);gap:10px");
+        const text = make("div", "", { textContent: `${site} ${problem}.` });
+        text.setAttribute("role", "status");
+        const box = make("div", "display:flex;flex-wrap:wrap;gap:8px");
+        if (here) {
+          const button = make("button", BUTTON, { type: "button", textContent: "Solve it here" });
+          button.onclick = () => {
+            button.disabled = true;
+            button.textContent = "Opening…";
+            solveHere(site, box);
+          };
+          box.append(button);
+        } else if (link) {
+          box.append(make("a", BUTTON, { href: link, target: "_blank", rel: "noopener", textContent: "Open it" }));
+        }
+        part.append(text, box);
+        return part;
       }),
     );
     if (!notice.isConnected) list.before(notice);

@@ -1,11 +1,16 @@
+import { createHash, timingSafeEqual } from "node:crypto";
+
 // mbridge transport: asks an mbridge server to load pages for degoog's engines.
 const DEFAULT_TIMEOUT_MS = 25_000;
 const REDIRECTS = new Set([301, 302, 303, 307, 308]);
 const NO_BODY = new Set([204, 205, 304]);
 
 const STATUS_TIMEOUT_MS = 4_000;
+const VIEW_TIMEOUT_MS = 15_000;
 // The mbridge plugin runs in the same process and finds the transport through this.
 const SHARED = Symbol.for("flesheatingbug.mbridge");
+
+const digest = (text) => createHash("sha256").update(text).digest();
 
 const clampTimeout = (value) => {
   const ms = Number(value);
@@ -56,7 +61,10 @@ export default class MBridgeTransport {
     this._password = String(settings.password ?? "");
     this._webAddress = String(settings.webAddress ?? "").trim().replace(/\/+$/, "");
     this.timeoutMs = clampTimeout(settings.timeout);
-    globalThis[SHARED] = () => this.problems();
+    globalThis[SHARED] = Object.assign(() => this.problems(), {
+      passwordOk: (given) => this.available() && timingSafeEqual(digest(String(given ?? "")), digest(this._password)),
+      view: (site, options) => this.view(site, options),
+    });
   }
 
   // What needs the person's attention right now: [{ site, problem, link }].
@@ -82,6 +90,18 @@ export default class MBridgeTransport {
 
   available() {
     return Boolean(this._address && this._password);
+  }
+
+  // Passes one picture out, or one tap in, for a page that is waiting for the person.
+  // Any other page is off limits here, so this can't be used to steer the browser around.
+  async view(site, { after = 0, event } = {}) {
+    if (!(await this.problems()).some((p) => p.site === site && p.site !== "mbridge")) return null;
+    return fetch(`${this._address}/api/view/${encodeURIComponent(site)}?after=${Number(after) || 0}`, {
+      method: event ? "POST" : "GET",
+      headers: { authorization: `Bearer ${this._password}`, ...(event ? { "content-type": "application/json" } : {}) },
+      body: event ? JSON.stringify(event) : undefined,
+      signal: AbortSignal.timeout(VIEW_TIMEOUT_MS),
+    });
   }
 
   async fetch(url, options = {}) {
