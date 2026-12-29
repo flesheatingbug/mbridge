@@ -37,7 +37,7 @@ so Chromium gets its security fixes. The transport updates from degoog's Store.
 ## When a site wants a CAPTCHA
 
 A notice appears on the search page. Press **Solve it here**, enter your mbridge password (it's remembered for 30 days, or
-until degoog restarts), and solve it in the picture: drag to move around, tap to press. The search then runs again.
+until you change it), and solve it in the picture: drag to move around, tap to press. The search then runs again.
 
 You can also open `http://<server address>:4488` and press **Fix it**. mbridge doesn't ask a site for more pages until
 its CAPTCHA is solved.

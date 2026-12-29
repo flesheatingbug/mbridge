@@ -1,22 +1,24 @@
 // Two helpers for the search page: the real site's name and icon on Google (mbridge) results,
 // and a notice where you can solve a CAPTCHA. script.js does the page work.
-import { randomBytes } from "node:crypto";
-
 const HOST = /^(?=.{4,253}$)([a-z0-9-]+\.)+[a-z][a-z0-9-]+$/;
 const MAX_HOSTS = 30;
 const SHARED = Symbol.for("flesheatingbug.mbridge"); // set by the mbridge transport
 const COOKIE = "mbridge_view";
-const COOKIE_DAYS = 30;
+const COOKIE_SECONDS = 30 * 86400;
 const WRONG_DELAY_MS = 1000;
 const MAX_WAITING = 5;
-const ticket = randomBytes(32).toString("hex"); // changes when degoog restarts
 let askPassword = true;
 let waiting = 0;
 let turn = Promise.resolve();
 let signIcon = () => "";
 
 const error = (status, message) => Response.json({ error: message }, { status });
-const unlocked = (request) => !askPassword || (request.headers.get("cookie") ?? "").split(/;\s*/).includes(`${COOKIE}=${ticket}`);
+const unlocked = (request) => {
+  if (!askPassword) return true;
+  const cookies = (request.headers.get("cookie") ?? "").split(/;\s*/);
+  const ticket = cookies.find((c) => c.startsWith(`${COOKIE}=`))?.slice(COOKIE.length + 1);
+  return Boolean(globalThis[SHARED]?.ticketOk?.(ticket));
+};
 const isJson = (request) => /^application\/json/.test(request.headers.get("content-type") ?? "");
 const siteIn = (request) => {
   const site = new URL(request.url).searchParams.get("site") ?? "";
@@ -26,6 +28,7 @@ const siteIn = (request) => {
 // The page being solved shows the search and the home IP address, so it needs the mbridge password.
 const unlock = async (request) => {
   if (!isJson(request)) return error(415, "send JSON");
+  if (!globalThis[SHARED]?.newTicket) return error(503, "Update the mbridge transport in degoog's Store");
   const { password } = await request.json().catch(() => ({}));
   if (waiting >= MAX_WAITING) return error(429, "Too many tries. Wait a moment");
   // One guess at a time, and a pause after each wrong one.
@@ -38,7 +41,7 @@ const unlock = async (request) => {
   turn = guess.catch(() => {}).finally(() => waiting--);
   if (!(await guess)) return error(401, "Wrong password");
   const secure = request.headers.get("x-forwarded-proto") === "https" || request.url.startsWith("https:");
-  const cookie = `${COOKIE}=${ticket}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${COOKIE_DAYS * 86400}${secure ? "; Secure" : ""}`;
+  const cookie = `${COOKIE}=${globalThis[SHARED].newTicket(COOKIE_SECONDS)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${COOKIE_SECONDS}${secure ? "; Secure" : ""}`;
   return Response.json({}, { headers: { "set-cookie": cookie } });
 };
 

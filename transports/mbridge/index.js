@@ -1,4 +1,4 @@
-import { createHash, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, scryptSync, timingSafeEqual } from "node:crypto";
 
 // mbridge transport: asks an mbridge server to load pages for degoog's engines.
 const DEFAULT_TIMEOUT_MS = 25_000;
@@ -61,8 +61,21 @@ export default class MBridgeTransport {
     this._password = String(settings.password ?? "");
     this._webAddress = String(settings.webAddress ?? "").trim().replace(/\/+$/, "");
     this.timeoutMs = clampTimeout(settings.timeout);
+    // Tickets are signed with a key made from the password, so they survive a restart and
+    // stop working when the password changes.
+    const key = this._password ? scryptSync(this._password, "mbridge view ticket", 32) : null;
+    const sign = (expires) => createHmac("sha256", key).update(String(expires)).digest("hex");
     globalThis[SHARED] = Object.assign(() => this.problems(), {
       passwordOk: (given) => this.available() && timingSafeEqual(digest(String(given ?? "")), digest(this._password)),
+      newTicket: (seconds) => {
+        const expires = Math.floor(Date.now() / 1000) + seconds;
+        return `${expires}.${sign(expires)}`;
+      },
+      ticketOk: (ticket) => {
+        const [expires, signature] = String(ticket ?? "").split(".");
+        if (!key || !signature || !(Number(expires) > Date.now() / 1000)) return false;
+        return timingSafeEqual(digest(signature), digest(sign(expires)));
+      },
       view: (site, options) => this.view(site, options),
     });
   }
