@@ -1,12 +1,11 @@
 // Starts Chromium and talks to it over its DevTools protocol.
 import { spawn } from "node:child_process";
-import { readdirSync, rmSync } from "node:fs";
-import { mkdir } from "node:fs/promises";
-import { join } from "node:path";
 import { EventEmitter } from "node:events";
+import { prepareProfile } from "./profile.js";
 
 const START_TIMEOUT_MS = 30_000;
 const CALL_TIMEOUT_MS = 20_000;
+const CACHE_BYTES = 32 * 1024 * 1024; // the cache is in memory too, so keep it small
 
 export class Browser {
   #ws;
@@ -14,19 +13,17 @@ export class Browser {
   #calls = new Map();
   #tabs = new Map(); // sessionId -> Tab
 
-  static async launch({ binary, profileDir, width, height, extraArgs, onExit }) {
-    await mkdir(profileDir, { recursive: true });
-    // A recreated container has a new hostname, and the old lock would stop Chromium starting.
-    for (const file of readdirSync(profileDir)) {
-      if (file.startsWith("Singleton")) rmSync(join(profileDir, file), { force: true });
-    }
+  static async launch({ binary, dataDir, memoryDir, width, height, extraArgs, onExit }) {
+    prepareProfile(dataDir, memoryDir);
     const child = spawn(
       binary,
       [
-        `--user-data-dir=${profileDir}`,
+        `--user-data-dir=${memoryDir}`,
+        `--disk-cache-size=${CACHE_BYTES}`,
         `--window-size=${width},${height}`,
         "--window-position=0,0",
         "--remote-debugging-port=0", // random port, on localhost only
+        "--disable-component-update", // extra downloads would only fill the memory
         "--no-first-run",
         "--no-default-browser-check",
         "--password-store=basic",

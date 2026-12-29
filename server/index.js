@@ -24,7 +24,8 @@ if (PASSWORD.length < 12) {
 
 const browser = await Browser.launch({
   binary: env.CHROMIUM || "chromium",
-  profileDir: env.MBRIDGE_PROFILE || "/config/profile",
+  dataDir: env.MBRIDGE_DATA || "/config",
+  memoryDir: env.MBRIDGE_MEMORY || "/dev/shm/mbridge",
   width: WIDTH,
   height: HEIGHT,
   extraArgs: (env.CHROMIUM_ARGS || "").split(/\s+/).filter(Boolean),

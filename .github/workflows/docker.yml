@@ -38,14 +38,19 @@ jobs:
           for i in $(seq 30); do curl -fs localhost:4488/health && break; sleep 1; done
           page() {
             curl -s --max-time 40 -H 'Authorization: Bearer test-password-123' -H 'Content-Type: application/json' \
-              -d '{"url":"https://example.com/","selector":"h1"}' localhost:4488/api/page | tee /tmp/out
+              -d '{"url":"https://example.com/?q=zebrasecret","selector":"h1"}' localhost:4488/api/page | tee /tmp/out
             grep -q 'Example Domain' /tmp/out
           }
           page || { docker logs mbtest; exit 1; }
           docker exec mbtest sh -c 'ps -eo user,args 2>/dev/null || true'
           test "$(stat -c %u /tmp/cfg)" = 1234
+          # The address, and so the search, must not be written to disk, running or stopped.
+          clean() { sleep 12; sudo test -s /tmp/cfg/cookies/Cookies; ! sudo grep -rlaP 'z\x00?e\x00?b\x00?r\x00?a\x00?s\x00?e\x00?c' /tmp/cfg; }
+          clean
+          docker stop mbtest
+          clean
           docker rm -f mbtest
-          # A recreated container must accept the old profile.
+          # A recreated container must accept the old cookies.
           docker run -d --name mbtest --shm-size 1g -p 4488:4488 -v /tmp/cfg:/config -e PUID=1234 -e PGID=100 \
             -e MBRIDGE_PASSWORD=test-password-123 mbridge:test
           for i in $(seq 30); do curl -fs localhost:4488/health && break; sleep 1; done

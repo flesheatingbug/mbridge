@@ -52,6 +52,12 @@ on mbridge's web page to download what Google sent. It contains your search and 
 | `MBRIDGE_SITES` | Google, Bing, DuckDuckGo, Startpage, Brave, Ecosia | Comma-separated hosts it may open for degoog. Replaces the default list. |
 | `CHROMIUM_ARGS` | none | Extra Chromium flags. |
 
+## What it stores
+
+Only the browser's cookies are written to `/config`. The rest of its profile (history, cache, open tabs) and the last page
+(for **Save page**) stay in memory and are gone after a restart. The log has times and sizes, never addresses. To clear
+the cookies too, stop the container, delete `cookies` in its config folder, and start it again.
+
 ## Limits
 
 - It doesn't disguise itself or solve CAPTCHAs. A site can still block it.
