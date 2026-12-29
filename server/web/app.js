@@ -136,4 +136,7 @@ if ($("login")) {
 
   refresh();
   setInterval(refresh, 2000);
+  // degoog's notice links straight to a site: /#google.com
+  const wanted = decodeURIComponent(location.hash.slice(1));
+  if (/^[\w.-]+$/.test(wanted)) watch(wanted);
 }

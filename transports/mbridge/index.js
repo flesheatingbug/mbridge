@@ -3,6 +3,10 @@ const DEFAULT_TIMEOUT_MS = 25_000;
 const REDIRECTS = new Set([301, 302, 303, 307, 308]);
 const NO_BODY = new Set([204, 205, 304]);
 
+const STATUS_TIMEOUT_MS = 4_000;
+// The mbridge plugin runs in the same process and finds the transport through this.
+const SHARED = Symbol.for("flesheatingbug.mbridge");
+
 const clampTimeout = (value) => {
   const ms = Number(value);
   return Number.isFinite(ms) && ms > 0 ? Math.min(Math.max(ms, 5000), 120_000) : DEFAULT_TIMEOUT_MS;
@@ -28,6 +32,13 @@ export default class MBridgeTransport {
     },
     { key: "password", label: "Password", type: "password", required: true, description: "The MBRIDGE_PASSWORD you set." },
     {
+      key: "webAddress",
+      label: "Address to open in your browser",
+      type: "url",
+      placeholder: "http://192.168.1.50:4488",
+      description: "Where you open mbridge's web page. The CAPTCHA notice on the search page links here.",
+    },
+    {
       key: "timeout",
       label: "Page load timeout (ms)",
       type: "number",
@@ -38,11 +49,35 @@ export default class MBridgeTransport {
 
   _address = "";
   _password = "";
+  _webAddress = "";
 
   configure(settings) {
     this._address = String(settings.address ?? "").trim().replace(/\/+$/, "");
     this._password = String(settings.password ?? "");
+    this._webAddress = String(settings.webAddress ?? "").trim().replace(/\/+$/, "");
     this.timeoutMs = clampTimeout(settings.timeout);
+    globalThis[SHARED] = () => this.problems();
+  }
+
+  // What needs the person's attention right now: [{ site, problem, link }].
+  async problems() {
+    if (!this.available()) return [];
+    let sites;
+    try {
+      const answer = await fetch(`${this._address}/api/status`, {
+        headers: { authorization: `Bearer ${this._password}` },
+        signal: AbortSignal.timeout(STATUS_TIMEOUT_MS),
+      });
+      if (answer.status === 401) return [{ site: "mbridge", problem: "refused degoog's password", link: "" }];
+      if (!answer.ok) throw new Error(`HTTP ${answer.status}`);
+      ({ sites } = await answer.json());
+    } catch {
+      return [{ site: "mbridge", problem: "isn't answering. Check its container is running", link: "" }];
+    }
+    const web = /^https?:\/\//i.test(this._webAddress) ? this._webAddress : "";
+    return sites
+      .filter(({ problem }) => problem)
+      .map(({ name, problem }) => ({ site: name, problem, link: web && `${web}/#${encodeURIComponent(name)}` }));
   }
 
   available() {

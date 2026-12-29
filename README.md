@@ -22,7 +22,9 @@ It expects a Docker network called `myown`. Change the name at the bottom of the
 3. In the Store, install the **Google (mbridge)** engine and turn it on. It covers web, videos and images, so turn off
    degoog's own Google engines.
 
-4. Install the **mbridge site names** plugin too. It shows each result's real site name and icon instead of google.com.
+4. Install the **mbridge search page** plugin too. It shows each result's real site name and icon instead of google.com,
+   and a notice when a site wants a CAPTCHA solved. For its button to work, fill in **Address to open in your browser** in
+   the mbridge transport's settings.
 
 Google hides result links behind `google.com/goto` and makes anyone who opens many at once wait. **Google (mbridge)**
 leaves them alone until you click one, so results come back as fast as the page loads. In return, those results can't be

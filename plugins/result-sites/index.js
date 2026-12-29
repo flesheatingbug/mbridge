@@ -1,12 +1,13 @@
-// Shows the real site's name and icon on Google (mbridge) results. script.js does the page
-// work; this half hands it signed icon addresses, which degoog needs before it serves an icon.
+// Two helpers for the search page: the real site's name and icon on Google (mbridge) results,
+// and a notice when mbridge needs you, such as for a CAPTCHA. script.js does the page work.
 const HOST = /^(?=.{4,253}$)([a-z0-9-]+\.)+[a-z][a-z0-9-]+$/;
 const MAX_HOSTS = 30;
+const SHARED = Symbol.for("flesheatingbug.mbridge"); // set by the mbridge transport
 let signIcon = () => "";
 
 export default {
-  name: "mbridge site names",
-  description: "Shows the real site's name and icon on Google (mbridge) results.",
+  name: "mbridge search page",
+  description: "Shows real site names and icons on Google (mbridge) results, and a notice when Google wants a CAPTCHA solved.",
   trigger: "mbridge",
   settingsSchema: [],
   init(context) {
@@ -14,13 +15,18 @@ export default {
   },
   execute() {
     return {
-      title: "mbridge site names",
-      html: '<div class="command-result"><p>Google (mbridge) results show the real site\'s name and icon.</p></div>',
+      title: "mbridge search page",
+      html: '<div class="command-result"><p>Site names and CAPTCHA notices are on.</p></div>',
     };
   },
 };
 
 export const routes = [
+  {
+    method: "get",
+    path: "problems",
+    handler: async () => Response.json((await globalThis[SHARED]?.()) ?? []),
+  },
   {
     method: "get",
     path: "icons",

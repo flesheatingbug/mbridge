@@ -3,7 +3,7 @@
   const list = document.getElementById("results-list");
   if (!id || !list) return;
 
-  const api = `${window.__DEGOOG_BASE_URL__ ?? ""}/api/plugin/${encodeURIComponent(id)}/icons`;
+  const api = `${window.__DEGOOG_BASE_URL__ ?? ""}/api/plugin/${encodeURIComponent(id)}`;
   const HIDDEN = 'a[href^="https://www.google.com/goto?"]';
   const SITE = /^((?:[a-z0-9-]+\.)+[a-z][a-z0-9-]+)((?: › [^—]*?)?)(?: — |$)/i; // how the engine starts a description
   const icons = new Map(); // host -> address, or a promise while it's being asked for
@@ -81,7 +81,7 @@
   };
 
   const askForIcons = async (hosts) => {
-    const wait = fetch(`${api}?hosts=${encodeURIComponent(hosts.join(","))}`).then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
+    const wait = fetch(`${api}/icons?hosts=${encodeURIComponent(hosts.join(","))}`).then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
     for (const host of hosts) icons.set(host, wait);
     const got = await wait;
     for (const host of hosts) icons.set(host, got[host] ?? "");
@@ -111,4 +111,73 @@
     });
   }).observe(list, { childList: true, subtree: true, characterData: true });
   update();
+
+  // ---- "Google wants a CAPTCHA solved" notice ----
+  const CHECKS_MS = [1500, 4000, 8000, 15_000, 25_000]; // after a search: slow engines fail late
+  const RECHECK_MS = 3000; // while the notice is up
+  let notice = null;
+  let timers = [];
+
+  const show = (problems) => {
+    if (!notice) {
+      notice = document.createElement("div");
+      notice.setAttribute("role", "status");
+      notice.style.cssText =
+        "margin:12px 0;padding:12px 14px;border:1px solid #d99a00;border-radius:10px;background:rgba(217,154,0,.16);color:inherit;display:grid;gap:10px;justify-items:start;font-size:16px;line-height:1.4";
+    }
+    notice.replaceChildren(
+      ...problems.flatMap(({ site, problem, link }) => {
+        const text = document.createElement("div");
+        const solvable = site !== "mbridge";
+        text.textContent = `${site} ${problem}.${solvable && !link ? " Open mbridge's web page to do it." : ""}`;
+        if (!link) return [text];
+        const button = document.createElement("a");
+        button.href = link;
+        button.target = "_blank";
+        button.rel = "noopener";
+        button.textContent = "Open it";
+        button.style.cssText = "padding:9px 18px;border-radius:8px;background:#d99a00;color:#1b1400;font-weight:600;text-decoration:none";
+        return [text, button];
+      }),
+    );
+    if (!notice.isConnected) list.before(notice);
+  };
+
+  // Reloading would show the empty answer degoog saved, so use its own retry link.
+  const searchAgain = () => {
+    const retry = document.querySelector('.engine-retry-link[data-engine*="mbridge-google"]');
+    if (retry) retry.click();
+    else location.reload();
+    schedule();
+  };
+
+  const check = async () => {
+    const answer = await fetch(`${api}/problems`, { cache: "no-store" }).catch(() => null);
+    if (!answer?.ok) return;
+    const problems = await answer.json();
+    if (problems.length) {
+      timers.forEach(clearTimeout);
+      timers = [setTimeout(check, RECHECK_MS)];
+      show(problems);
+    } else if (notice?.isConnected) {
+      notice.remove();
+      searchAgain();
+    }
+  };
+  const schedule = () => {
+    timers.forEach(clearTimeout);
+    timers = CHECKS_MS.map((ms) => setTimeout(check, ms));
+  };
+
+  // A new search or tab changes the address without loading a new page.
+  let address = location.href;
+  setInterval(() => {
+    if (location.href === address) return;
+    address = location.href;
+    if (!notice?.isConnected) schedule();
+  }, 500);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && notice?.isConnected) check();
+  });
+  schedule();
 })();
