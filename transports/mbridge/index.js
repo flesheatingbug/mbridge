@@ -95,13 +95,16 @@ export default class MBridgeTransport {
   // Passes one picture out, or one tap in, for a page that is waiting for the person.
   // Any other page is off limits here, so this can't be used to steer the browser around.
   async view(site, { after = 0, event } = {}) {
-    if (!(await this.problems()).some((p) => p.site === site && p.site !== "mbridge")) return null;
-    return fetch(`${this._address}/api/view/${encodeURIComponent(site)}?after=${Number(after) || 0}`, {
+    const waiting = async () => (await this.problems()).some((p) => p.site === site && p.site !== "mbridge");
+    if (!(await waiting())) return null;
+    const answer = await fetch(`${this._address}/api/view/${encodeURIComponent(site)}?after=${Number(after) || 0}`, {
       method: event ? "POST" : "GET",
       headers: { authorization: `Bearer ${this._password}`, ...(event ? { "content-type": "application/json" } : {}) },
       body: event ? JSON.stringify(event) : undefined,
       signal: AbortSignal.timeout(VIEW_TIMEOUT_MS),
     });
+    // The picture may have been taken after it was solved, and show the results page.
+    return event || (await waiting()) ? answer : null;
   }
 
   async fetch(url, options = {}) {

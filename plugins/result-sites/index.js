@@ -10,12 +10,13 @@ const COOKIE_DAYS = 30;
 const WRONG_DELAY_MS = 1000;
 const MAX_WAITING = 5;
 const ticket = randomBytes(32).toString("hex"); // changes when degoog restarts
+let askPassword = true;
 let waiting = 0;
 let turn = Promise.resolve();
 let signIcon = () => "";
 
 const error = (status, message) => Response.json({ error: message }, { status });
-const unlocked = (request) => (request.headers.get("cookie") ?? "").split(/;\s*/).includes(`${COOKIE}=${ticket}`);
+const unlocked = (request) => !askPassword || (request.headers.get("cookie") ?? "").split(/;\s*/).includes(`${COOKIE}=${ticket}`);
 const isJson = (request) => /^application\/json/.test(request.headers.get("content-type") ?? "");
 const siteIn = (request) => {
   const site = new URL(request.url).searchParams.get("site") ?? "";
@@ -41,6 +42,8 @@ const unlock = async (request) => {
   return Response.json({}, { headers: { "set-cookie": cookie } });
 };
 
+const EVENTS = ["mouse", "text"]; // all that solving needs
+
 const view = async (request, event) => {
   if (!unlocked(request)) return error(401, "Enter the mbridge password");
   const after = new URL(request.url).searchParams.get("after");
@@ -57,7 +60,19 @@ export default {
   name: "mbridge search page",
   description: "Shows real site names and icons on Google (mbridge) results, and a notice when Google wants a CAPTCHA solved.",
   trigger: "mbridge",
-  settingsSchema: [],
+  settingsSchema: [
+    {
+      key: "askPassword",
+      label: "Ask for the mbridge password before showing a CAPTCHA",
+      type: "toggle",
+      default: "true",
+      description: "Turn this off and anyone who can open this degoog can solve it. They'll also see your home IP address and the search that caused it.",
+    },
+  ],
+  configure(settings) {
+    // Stays on unless it was clearly turned off.
+    askPassword = !(settings.askPassword === false || settings.askPassword === "false");
+  },
   init(context) {
     signIcon = context.signFaviconUrl;
   },
@@ -86,7 +101,7 @@ export const routes = [
     path: "view",
     handler: async (request) => {
       const event = isJson(request) ? await request.json().catch(() => null) : null;
-      return event ? view(request, event) : error(415, "send JSON");
+      return EVENTS.includes(event?.kind) ? view(request, event) : error(400, "Not allowed");
     },
   },
   {

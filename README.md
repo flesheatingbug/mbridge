@@ -42,7 +42,8 @@ until degoog restarts), and solve it in the picture: drag to move around, tap to
 You can also open `http://<server address>:4488` and press **Fix it**. mbridge doesn't ask a site for more pages until
 its CAPTCHA is solved.
 
-The password is needed because that page shows your search and your home IP address. Through degoog, the browser can only
+The password is needed because that page shows your search and your home IP address. You can turn it off in the plugin's
+settings, which lets anyone who can open your degoog see and solve it. Through degoog, the browser can only
 be seen or tapped while a CAPTCHA or cookie page is waiting.
 
 ## When there are no results
